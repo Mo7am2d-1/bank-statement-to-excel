@@ -231,21 +231,23 @@ def parse_statement(pdf_bytes: bytes) -> tuple[pd.DataFrame, dict]:
     tables = extract_raw_tables(pdf_bytes)
     df = pd.DataFrame(columns=_COLUMNS)
     detected: dict = {}
+    all_records: list[dict] = []
 
     for table in tables:
         header_idx = None
+        table_detected: dict = {}
         for i, row in enumerate(table):
-            detected = detect_columns(row)
-            if detected:
+            table_detected = detect_columns(row)
+            if table_detected:
                 header_idx = i
                 break
         if header_idx is None:
             continue
+        detected = table_detected
 
-        records: list[dict] = []
         for row in table[header_idx + 1:]:
             def cell(name: str) -> str:
-                idx = detected.get(name)
+                idx = table_detected.get(name)
                 if idx is None or idx >= len(row):
                     return ""
                 return row[idx]
@@ -260,7 +262,7 @@ def parse_statement(pdf_bytes: bytes) -> tuple[pd.DataFrame, dict]:
             # Skip empty rows and rows with no date and no amounts.
             if not date and debit == 0.0 and credit == 0.0:
                 continue
-            records.append(
+            all_records.append(
                 {
                     "date": date,
                     "description": description,
@@ -270,9 +272,9 @@ def parse_statement(pdf_bytes: bytes) -> tuple[pd.DataFrame, dict]:
                     "category": categorize(description),
                 }
             )
-        if records:
-            df = pd.DataFrame(records, columns=_COLUMNS)
-        break
+
+    if all_records:
+        df = pd.DataFrame(all_records, columns=_COLUMNS)
 
     if df.empty:
         warnings.append(
